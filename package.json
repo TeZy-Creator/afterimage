@@ -1,0 +1,29 @@
+{
+  "name": "afterimage",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AFTERIMAGE — a single-player co-op puzzle platformer where your past attempts return as echoes.",
+  "type": "module",
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "build:single": "npm run build && node scripts/build-standalone.mjs",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "typecheck": "tsc --noEmit",
+    "test:sim": "tsx tests/sim.test.ts",
+    "test:e2e": "tsx tests/e2e.ts"
+  },
+  "dependencies": {
+    "phaser": "^3.90.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "playwright-core": "^1.66.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}

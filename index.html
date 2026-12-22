@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#040a0d" />
+    <meta
+      name="description"
+      content="Afterimage is an original single-player co-op puzzle platformer. Every death or fold in time leaves an echo of your past run behind — and it comes back to help."
+    />
+    <title>Afterimage — A Puzzle of Light and Memory</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23061117'/%3E%3Cpath d='M22 14 36 32 22 50 8 32Z' fill='%23f4b860'/%3E%3Cpath d='M44 18 56 32 44 46 32 32Z' fill='%2367e8da' fill-opacity='.82'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <div id="app-backdrop" aria-hidden="true"></div>
+
+    <main id="frame" aria-label="Afterimage">
+      <div id="game-mount" aria-hidden="true"></div>
+
+      <section id="screen-title" class="screen screen-title" aria-label="Main menu"></section>
+      <section id="screen-select" class="screen screen-select hidden" aria-label="Chamber select"></section>
+
+      <section id="hud" class="hud hidden" aria-label="Chamber display"></section>
+      <div id="hint-layer" class="hint-layer" aria-live="off"></div>
+      <div id="intro-layer" class="intro-layer" aria-hidden="true"></div>
+
+      <div id="pause-layer" class="layer layer-center hidden" role="dialog" aria-modal="true" aria-label="Paused"></div>
+      <div id="complete-layer" class="layer hidden" role="dialog" aria-modal="true" aria-label="Chamber complete"></div>
+      <div id="finale-layer" class="layer finale hidden" role="dialog" aria-modal="true" aria-label="Ending"></div>
+      <div id="settings-layer" class="layer layer-center hidden" role="dialog" aria-modal="true" aria-label="Settings"></div>
+
+      <div id="toast-layer" class="toast-layer" aria-live="polite"></div>
+      <div id="boot-error" class="boot-error hidden" role="alert"></div>
+    </main>
+
+    <noscript>
+      <p style="color: #f2ecdf; text-align: center; padding: 2rem">
+        Afterimage needs JavaScript to run. Please enable it and reload.
+      </p>
+    </noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

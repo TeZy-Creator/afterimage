@@ -31,10 +31,17 @@ export async function launch(): Promise<Browser> {
   });
 }
 
-export async function newGamePage(browser: Browser, width = 1440, height = 900): Promise<{ page: Page; errors: string[] }> {
+export async function newGamePage(
+  browser: Browser,
+  width = 1440,
+  height = 900,
+  opts: { touch?: boolean } = {},
+): Promise<{ page: Page; errors: string[] }> {
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: 1,
+    hasTouch: opts.touch ?? false,
+    isMobile: opts.touch ?? false,
   });
   const page = await context.newPage();
   const errors: string[] = [];

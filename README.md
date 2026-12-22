@@ -40,6 +40,10 @@ The production build uses relative asset paths (`base: './'`), so `dist/` can be
 
 Every menu, overlay and dialog also works with the mouse, including the settings sliders and toggles. Focus moves to the primary button whenever a dialog opens, so `Enter` and `Esc` alone are enough to move through the whole game.
 
+### Touch controls
+
+On phones and tablets the game shows on-screen controls during play: **Left** / **Right** pads (hold to move), **Jump** (hold for height), **Fold**, and **Clear**. They are multi-touch, so you can hold a direction and jump or fold at the same time, and they only appear on touch devices — desktop play keeps the keyboard layout. Rotating to landscape is recommended for the largest controls; a hint reminds you in portrait. Menus, dialogs and the HUD buttons work by tapping.
+
 Movement has a few quality-of-life details under the hood: 6 ticks of coyote time, a 7-tick jump buffer, and variable jump height (ascending gravity is lower while jump is held). You can steer in the air, and stepping off a ledge never eats a jump press.
 
 ## How the echoes work
@@ -120,7 +124,7 @@ If storage is blocked (for example by a strict embedding sandbox), the game stil
 index.html                 page shell, frame, canvas mount and overlay layers
 src/
   main.ts                  boots Phaser, attaches the scene to the UI controller
-  styles.css               all UI styling, animations and reduced-motion rules
+  styles.css               all UI styling, touch controls, animations and reduced-motion rules
   game/
     constants.ts           view size, physics constants, palette
     types.ts               level definitions, simulation events, stats, persisted shapes
@@ -135,7 +139,7 @@ src/
     themes.ts              per-theme colour and bloom tokens
     audio.ts               WebAudio synthesised music and sound effects
   ui/
-    app.ts                 screen flow, keyboard/mouse input, HUD, hints, focus and dialogs
+    app.ts                 screen flow, keyboard/mouse/touch input, HUD, hints, focus and dialogs
     templates.ts           HTML templates for menus, HUD, scorecard, settings and finale
 tests/
   sim.test.ts              headless simulation and scoring suite (no browser needed)
@@ -174,7 +178,7 @@ npm run build
 npm run test:e2e
 ```
 
-The suite starts a local static server for `dist/` on a random port and drives it in headless Chrome or Edge with real keyboard and mouse events. It covers:
+The suite starts a local static server for `dist/` on a random port and drives it in headless Chrome or Edge with real keyboard, mouse and touch events. It covers:
 
 - title, settings sliders/toggles, `Esc` closing (restoring focus to the opener), mute via `M` and its persistence;
 - entering a muted chamber keeps the HUD sound button in sync, and any key, `Enter` or a click dismisses the intro plate;
@@ -184,9 +188,10 @@ The suite starts a local static server for `dist/` on a random port and drives i
 - pausing (clock frozen, `Esc` resumes), arrow-key movement, a fold, sound toggle from the HUD, **Restart attempt**, **Clear timeline**, `Backspace` clear, settings opened from pause (focus, prompts toggle), leaving to chamber select;
 - progress and settings surviving a page reload;
 - a seeded four-fold keyboard clear of Chamber VIII, every finale verse, the summary tally and the return to a completed title screen;
+- a mobile/touch context: touch mode detection, the on-screen controls appearing only during play, jump/fold/clear from the pads, multi-touch holds, pause/resume, the portrait rotate hint, and a full Chamber I clear using touch only;
 - zero console or page errors for the whole session.
 
-Last run: **86 passed, 0 failed** (about 75 seconds).
+Last run: **109 passed, 0 failed** (about 90 seconds).
 
 Notes:
 
@@ -195,6 +200,7 @@ Notes:
 - Screenshots from each run are written to `tests/shots/` (git-ignored) for inspection.
 - Headless Chrome/Edge uses the machine's GPU when available. Software rendering is far slower (a few frames per second) and can make the real-time Chamber VIII sequence flaky; prefer a machine with working GPU acceleration for this suite.
 - The 1280×720 frame layout was also checked at 1024×768, 1280×720, 1366×768 and 1920×1080 for clipping, scrollbars and legibility of every screen.
+- The touch layout is exercised in a landscape phone viewport (844×390) with Playwright's mobile/touch context; portrait play adds a rotate hint suggesting landscape for larger controls.
 - Audio is created and driven during the browser run, but automated tests cannot judge how it sounds. It was not auditioned by ear as part of this delivery; use headphones and the two volume sliders to taste.
 
 ## Deployment
@@ -223,8 +229,8 @@ If you prefer not to use Actions, run `npm run build` locally and push `dist/` t
    (cd dist && zip -r ../afterimage-itch.zip .)
    ```
 3. On itch.io create a new project, set **Kind of project** to **HTML**, and upload `afterimage-itch.zip`. Tick **This file will be played in the browser**.
-4. In **Embed options**, use 1280 × 720 (or enable the fullscreen button and let players scale it). Keyboard is required; mobile/touch controls are not included.
-5. Optionally tick **Mobile friendly** off and **Automatically start on page load** off.
+4. In **Embed options**, use 1280 × 720 (or enable the fullscreen button and let players scale it). Keyboard, mouse and touch controls all work; phones and tablets get on-screen pads during play, and landscape orientation is recommended.
+5. Optionally tick **Mobile friendly** so touch devices open the game at the right scale, and leave **Automatically start on page load** off.
 
 ### Sharing a single file
 

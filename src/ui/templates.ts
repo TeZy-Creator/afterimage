@@ -24,7 +24,17 @@ function esc(s: string): string {
     .replace(/"/g, '&quot;');
 }
 
-export function hintMarkup(text: string): string {
+export function hintMarkup(text: string, touch = false): string {
+  if (touch) {
+    const adapted = text
+      .replace(/Press \[R\]/g, 'Tap Fold')
+      .replace(/with \[R\]/g, 'with Fold')
+      .replace(/Hold \[SPACE\]/g, 'Hold Jump');
+    return esc(adapted).replace(/\[([A-Z]+)\]/g, (_m, key: string) => {
+      const label = key === 'SPACE' ? 'Jump' : key === 'R' ? 'Fold' : key;
+      return `<span class="hint-touch-key">${label}</span>`;
+    });
+  }
   return esc(text).replace(/\[([A-Z]+)\]/g, (_m, key: string) => {
     const label = key === 'SPACE' ? 'Space' : key;
     return `<kbd>${label}</kbd>`;
@@ -87,7 +97,7 @@ export function titleTemplate(progress: PersistedProgress): string {
         </li>
         <li>
           <span class="primer-num">02</span>
-          <div><strong>Fold with <kbd>R</kbd></strong><p>Leave an echo standing where you stood.</p></div>
+          <div><strong>Fold<span class="when-desktop"> with <kbd>R</kbd></span></strong><p>Leave an echo standing where you stood.</p></div>
         </li>
         <li>
           <span class="primer-num">03</span>
@@ -96,7 +106,7 @@ export function titleTemplate(progress: PersistedProgress): string {
       </ol>
     </div>
     <footer class="title-foot">
-      <span>Keyboard + mouse</span><i></i><span>8 single-screen chambers</span><i></i><span>Headphones recommended</span>
+      <span class="when-desktop">Keyboard + mouse</span><span class="when-touch">Touch controls</span><i></i><span>8 single-screen chambers</span><i></i><span class="when-desktop">Headphones recommended</span><span class="when-touch">Landscape recommended</span>
     </footer>
   `;
 }
@@ -229,7 +239,37 @@ export function introTemplate(level: LevelDef): string {
       <span class="eyebrow">${esc(level.chapter)}</span>
       <h2>${esc(level.name)}</h2>
       <p>${esc(level.lesson)}</p>
-      <span class="intro-skip">Any key or click begins the chamber</span>
+      <span class="intro-skip"><span class="when-desktop">Any key or click begins the chamber</span><span class="when-touch">Tap anywhere to begin</span></span>
+    </div>
+  `;
+}
+
+/** On-screen controls shown only during active gameplay on touch devices. */
+export function touchTemplate(): string {
+  return `
+    <div class="touch-cluster touch-move" role="group" aria-label="Movement">
+      <button type="button" class="touch-btn touch-dir" data-touch="left" tabindex="-1" aria-label="Move left">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M19.5 7.5 11 16l8.5 8.5"/></svg>
+        <span>Left</span>
+      </button>
+      <button type="button" class="touch-btn touch-dir" data-touch="right" tabindex="-1" aria-label="Move right">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12.5 7.5 21 16l-8.5 8.5"/></svg>
+        <span>Right</span>
+      </button>
+    </div>
+    <div class="touch-cluster touch-actions" role="group" aria-label="Actions">
+      <button type="button" class="touch-btn touch-clear" data-touch="clear" tabindex="-1" aria-label="Clear timeline">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 11h14M12.5 11l1 12h5l1-12M13.8 11V8.4h4.4V11M14.6 15v4.4M17.4 15v4.4"/></svg>
+        <span>Clear</span>
+      </button>
+      <button type="button" class="touch-btn touch-fold" data-touch="fold" tabindex="-1" aria-label="Fold echo">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5.5 23 16l-7 10.5L9 16ZM16 5.5V26.5M9 16h14"/></svg>
+        <span>Fold</span>
+      </button>
+      <button type="button" class="touch-btn touch-jump" data-touch="jump" tabindex="-1" aria-label="Jump">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 25V8M9.5 14.5 16 8l6.5 6.5M10 27h12"/></svg>
+        <span>Jump</span>
+      </button>
     </div>
   `;
 }
@@ -374,7 +414,7 @@ export function finaleVerseTemplate(index: number): string {
       <div class="verse-progress" aria-hidden="true">
         ${FINALE_VERSES.map((_, i) => `<i class="${i === index ? 'is-on' : i < index ? 'is-past' : ''}"></i>`).join('')}
       </div>
-      <span class="verse-hint">${index === total - 1 ? 'Press Space to see what you made' : 'Click or press Space to continue'}</span>
+      <span class="verse-hint"><span class="when-desktop">${index === total - 1 ? 'Press Space to see what you made' : 'Click or press Space to continue'}</span><span class="when-touch">${index === total - 1 ? 'Tap to see what you made' : 'Tap to continue'}</span></span>
     </div>
     <div class="finale-topbar">
       <span class="brand-mark"><i></i>Afterimage</span>
@@ -453,7 +493,7 @@ export function settingsTemplate(settings: PersistedSettings, canClose: boolean)
       <div class="settings-list">
         ${settingRowRange('music', 'Music', 'Procedural pads, bells and pulse', settings.music)}
         ${settingRowRange('sfx', 'Sound effects', 'Footsteps, folds, veils and chimes', settings.sfx)}
-        ${settingRowToggle('muted', 'Mute all sound', 'Also toggled with M anywhere', settings.muted)}
+        ${settingRowToggle('muted', 'Mute all sound', '<span class="when-desktop">Also toggled with M anywhere</span><span class="when-touch">Silences every sound</span>', settings.muted)}
         ${settingRowToggle('screenShake', 'Screen shake', 'Emphasise folds, falls and thresholds', settings.screenShake)}
         ${settingRowToggle('reducedMotion', 'Reduced motion', 'Calmer flashes, particles and drift', settings.reducedMotion)}
         ${settingRowToggle('showPrompts', 'In-chamber prompts', 'Show annotations that teach each room', settings.showPrompts)}

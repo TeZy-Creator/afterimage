@@ -2703,6 +2703,247 @@ kbd {
   }
 }
 
+/* ------------------------------------------------------------ touch input */
+
+.when-touch {
+  display: none;
+}
+
+html.is-touch .when-touch {
+  display: inline;
+}
+
+html.is-touch .when-desktop {
+  display: none;
+}
+
+.touch-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 22;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.touch-cluster {
+  position: absolute;
+  bottom: 6px;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.touch-move {
+  left: 22px;
+}
+
+.touch-actions {
+  right: 22px;
+  gap: 12px;
+}
+
+.touch-btn {
+  pointer-events: auto;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 84px;
+  height: 84px;
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(196, 226, 226, 0.24);
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.09), transparent 58%),
+    linear-gradient(180deg, rgba(10, 26, 32, 0.72), rgba(4, 12, 16, 0.6));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 10px 26px rgba(0, 0, 0, 0.38);
+  color: rgba(242, 236, 223, 0.92);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 0.09s ease,
+    background 0.12s ease,
+    border-color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.touch-btn svg {
+  width: 32px;
+  height: 32px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.9;
+}
+
+.touch-btn span {
+  font-family: var(--mono);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(242, 236, 223, 0.55);
+}
+
+.touch-btn.is-pressed {
+  transform: scale(0.93);
+  border-color: rgba(244, 184, 96, 0.6);
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 227, 168, 0.16), transparent 58%),
+    linear-gradient(180deg, rgba(38, 33, 20, 0.85), rgba(12, 15, 14, 0.68));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 0 26px rgba(244, 184, 96, 0.24);
+}
+
+.touch-btn.is-pressed svg {
+  opacity: 1;
+}
+
+.touch-jump {
+  width: 100px;
+  height: 100px;
+  border-color: rgba(244, 184, 96, 0.38);
+  background:
+    radial-gradient(circle at 32% 26%, rgba(244, 184, 96, 0.14), transparent 58%),
+    linear-gradient(180deg, rgba(28, 23, 14, 0.74), rgba(8, 12, 12, 0.62));
+}
+
+.touch-fold {
+  width: 82px;
+  height: 82px;
+  border-color: rgba(103, 232, 218, 0.3);
+  background:
+    radial-gradient(circle at 32% 26%, rgba(103, 232, 218, 0.12), transparent 58%),
+    linear-gradient(180deg, rgba(9, 27, 30, 0.72), rgba(4, 12, 16, 0.6));
+}
+
+.touch-fold svg {
+  width: 28px;
+  height: 28px;
+  color: var(--cyan-hi);
+}
+
+.touch-jump svg {
+  color: var(--gold-hi);
+}
+
+.touch-clear {
+  width: 56px;
+  height: 56px;
+  gap: 1px;
+  border-color: rgba(196, 226, 226, 0.16);
+  opacity: 0.78;
+}
+
+.touch-clear svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.8;
+}
+
+.touch-clear span {
+  font-size: 7px;
+  letter-spacing: 0.1em;
+}
+
+html.is-touch .hud-controls,
+html.is-touch .btn-key,
+html.is-touch .pause-legend,
+html.is-touch .select-foot {
+  display: none;
+}
+
+html.is-touch .hud-btn kbd {
+  display: none;
+}
+
+html.is-touch .hud-tally {
+  top: 58px;
+  bottom: auto;
+  right: 16px;
+}
+
+html.is-touch #frame {
+  border-radius: 0;
+}
+
+html.is-touch #app-backdrop {
+  background: #020608;
+}
+
+html.is-touch #app-backdrop::before {
+  opacity: 0.35;
+}
+
+html.is-touch .hint-touch-key {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 1px 5px 2px;
+  margin: 0 1px;
+  border-radius: 3px;
+  border: 1px solid rgba(244, 184, 96, 0.42);
+  background: rgba(244, 184, 96, 0.14);
+  color: var(--gold-hi);
+}
+
+/* Shown only in portrait on a touch device while a chamber is running. */
+#rotate-hint {
+  display: none;
+  position: fixed;
+  left: 50%;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 50;
+  align-items: center;
+  gap: 9px;
+  max-width: calc(100vw - 28px);
+  padding: 9px 14px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(196, 226, 226, 0.2);
+  background: rgba(4, 12, 16, 0.86);
+  color: rgba(242, 236, 223, 0.82);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  line-height: 1.3;
+  text-align: center;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+
+#rotate-hint svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (orientation: portrait) {
+  html.is-touch.is-playing #rotate-hint {
+    display: flex;
+  }
+}
+
 /* ------------------------------------------------------ motion preferences */
 
 @media (prefers-reduced-motion: reduce) {

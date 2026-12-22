@@ -88,10 +88,57 @@ export function softScrim(ctx: C2D, fromY: number, toY: number, rgb: string, a0:
   ctx.fillRect(0, fromY, VIEW_W, toY - fromY);
 }
 
+/** Four-point sparkle used for stars, jewels and lamp flares. */
+export function starGlint(ctx: C2D, x: number, y: number, r: number, rgb: string, alpha: number): void {
+  if (alpha <= 0.01 || r <= 0.2) return;
+  ctx.save();
+  ctx.translate(x, y);
+  const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.8);
+  halo.addColorStop(0, rgba(rgb, alpha));
+  halo.addColorStop(0.38, rgba(rgb, alpha * 0.3));
+  halo.addColorStop(1, rgba(rgb, 0));
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 1.8, 0, Math.PI * 2);
+  ctx.fill();
+  const ray = (angle: number, len: number, width: number): void => {
+    ctx.save();
+    ctx.rotate(angle);
+    const g = ctx.createLinearGradient(-len, 0, len, 0);
+    g.addColorStop(0, rgba(rgb, 0));
+    g.addColorStop(0.5, rgba(rgb, alpha * 0.9));
+    g.addColorStop(1, rgba(rgb, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-len, 0);
+    ctx.quadraticCurveTo(0, -width, len, 0);
+    ctx.quadraticCurveTo(0, width, -len, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  };
+  ray(0, r * 2.6, r * 0.15);
+  ray(Math.PI / 2, r * 2.6, r * 0.15);
+  ray(Math.PI / 4, r * 1.1, r * 0.1);
+  ray(-Math.PI / 4, r * 1.1, r * 0.1);
+  ctx.fillStyle = rgba('255,255,255', alpha);
+  ctx.beginPath();
+  ctx.arc(0, 0, Math.max(0.6, r * 0.26), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function parseRgba(fill: string): { r: number; g: number; b: number; a: number } | null {
+  const m = fill.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+  if (!m) return null;
+  return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a: m[4] === undefined ? 1 : Number(m[4]) };
+}
+
 /**
  * Carves an arcade silhouette: a top band with arched openings, leaving
  * columns between bays. Drawn into an offscreen layer so the openings are
- * genuinely transparent over the generated sky.
+ * genuinely transparent over the generated sky. `fadeUp` feathers the top
+ * band upward into the ceiling shadow so it never reads as a hard seam.
  */
 export function drawColonnade(
   ctx: C2D,
@@ -102,14 +149,26 @@ export function drawColonnade(
     springY: number;
     offset?: number;
     fill: string;
+    fadeUp?: number;
   },
 ): void {
-  const { topY, bayW, archW, springY, offset = 0, fill } = opts;
+  const { topY, bayW, archW, springY, offset = 0, fill, fadeUp = 0 } = opts;
   const layer = document.createElement('canvas');
   layer.width = VIEW_W;
   layer.height = VIEW_H;
   const c = layer.getContext('2d');
   if (!c) return;
+  if (fadeUp > 0) {
+    const parsed = parseRgba(fill);
+    if (parsed) {
+      const g = c.createLinearGradient(0, topY - fadeUp, 0, topY);
+      g.addColorStop(0, `rgba(${parsed.r},${parsed.g},${parsed.b},0)`);
+      g.addColorStop(0.55, `rgba(${parsed.r},${parsed.g},${parsed.b},${parsed.a * 0.32})`);
+      g.addColorStop(1, fill);
+      c.fillStyle = g;
+      c.fillRect(0, topY - fadeUp, VIEW_W, fadeUp);
+    }
+  }
   c.fillStyle = fill;
   c.fillRect(0, topY, VIEW_W, VIEW_H - topY);
   c.globalCompositeOperation = 'destination-out';

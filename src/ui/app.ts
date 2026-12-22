@@ -22,6 +22,7 @@ import * as T from './templates';
 
 type ScreenName = 'title' | 'select' | 'game';
 type OverlayName = 'none' | 'intro' | 'pause' | 'complete' | 'finale';
+type TouchAction = 'left' | 'right' | 'jump' | 'fold' | 'clear';
 
 interface HintEntry {
   def: HintDef;
@@ -62,6 +63,7 @@ export class App {
   private readonly selectLayer = must<HTMLElement>('screen-select');
   private readonly hudLayer = must<HTMLElement>('hud');
   private readonly hintLayer = must<HTMLElement>('hint-layer');
+  private readonly touchLayer = must<HTMLElement>('touch-layer');
   private readonly introLayer = must<HTMLElement>('intro-layer');
   private readonly pauseLayer = must<HTMLElement>('pause-layer');
   private readonly completeLayer = must<HTMLElement>('complete-layer');
@@ -102,6 +104,9 @@ export class App {
   private hintLayerHidden = false;
 
   private keys = { left: false, right: false, jump: false };
+  private touchKeys = { left: false, right: false, jump: false };
+  private touchMode = false;
+  private touchPointers = new Map<number, { action: TouchAction; btn: HTMLButtonElement }>();
   private jumpQueued = false;
   private foldQueued = false;
   private clearQueued = false;
@@ -121,6 +126,9 @@ export class App {
       onLevelComplete: (stats) => this.onLevelComplete(stats),
       onSceneReady: () => this.hooks.onSceneReady(),
     };
+    this.touchMode = this.detectTouch();
+    this.applyTouchClasses();
+    this.touchLayer.innerHTML = T.touchTemplate();
     this.bindInput();
     this.showTitle();
     requestAnimationFrame((ts) => this.tick(ts));
@@ -136,19 +144,20 @@ export class App {
   }
 
   private fitFrame(): void {
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const vv = window.visualViewport;
+    const vw = Math.round(vv?.width ?? window.innerWidth);
+    const vh = Math.round(vv?.height ?? window.innerHeight);
     let scale = Math.min(vw / VIEW_W, vh / VIEW_H);
-    if (vw > 1360 && vh > 800) scale *= 0.965;
+    if (!this.touchMode && vw > 1360 && vh > 800) scale *= 0.965;
     scale = Math.max(0.2, scale);
     this.frame.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(4)})`;
   }
 
   private sampleInput(): InputFrame {
     const f: InputFrame = {
-      left: this.keys.left,
-      right: this.keys.right,
-      jump: this.keys.jump,
+      left: this.keys.left || this.touchKeys.left,
+      right: this.keys.right || this.touchKeys.right,
+      jump: this.keys.jump || this.touchKeys.jump,
       jumpPressed: this.jumpQueued,
       fold: this.foldQueued,
       clear: this.clearQueued,
@@ -161,9 +170,11 @@ export class App {
 
   private clearKeys(): void {
     this.keys.left = this.keys.right = this.keys.jump = false;
+    this.touchKeys.left = this.touchKeys.right = this.touchKeys.jump = false;
     this.jumpQueued = false;
     this.foldQueued = false;
     this.clearQueued = false;
+    this.releaseTouchPointers();
   }
 
   private onSimEvents(events: SimEvent[]): void {
@@ -194,6 +205,7 @@ export class App {
     this.foldQueued = false;
     this.clearQueued = false;
     this.jumpQueued = false;
+    this.syncTouchLayer();
   }
 
   // ------------------------------------------------------------- input events
@@ -220,7 +232,147 @@ export class App {
     this.frame.addEventListener('pointerover', (e) => this.handlePointerOver(e));
     this.settingsLayer.addEventListener('input', (e) => this.handleSettingInput(e));
     window.addEventListener('resize', () => this.fitFrame());
+    window.addEventListener('orientationchange', () => {
+      window.setTimeout(() => this.fitFrame(), 80);
+      window.setTimeout(() => this.fitFrame(), 320);
+    });
+    window.visualViewport?.addEventListener('resize', () => this.fitFrame());
+    window.visualViewport?.addEventListener('scroll', () => this.fitFrame());
+    this.bindTouch();
     this.fitFrame();
+  }
+
+  // -------------------------------------------------------------- touch controls
+
+  private detectTouch(): boolean {
+    const nav = navigator as Navigator & { maxTouchPoints?: number };
+    const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    return (nav.maxTouchPoints ?? 0) > 0 || 'ontouchstart' in window || coarse;
+  }
+
+  private applyTouchClasses(): void {
+    document.documentElement.classList.toggle('is-touch', this.touchMode);
+    document.body.classList.toggle('is-touch', this.touchMode);
+  }
+
+  private enableTouchMode(): void {
+    if (this.touchMode) return;
+    this.touchMode = true;
+    this.applyTouchClasses();
+    this.fitFrame();
+    for (const h of this.hints) {
+      const textEl = h.el.querySelector<HTMLElement>('.hint-text');
+      if (textEl) textEl.innerHTML = T.hintMarkup(h.def.text, true);
+    }
+    this.syncTouchLayer();
+  }
+
+  private bindTouch(): void {
+    window.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.pointerType === 'touch') this.enableTouchMode();
+      },
+      { capture: true, passive: true },
+    );
+
+    const layer = this.touchLayer;
+    layer.addEventListener('pointerdown', (e) => this.handleTouchDown(e));
+    layer.addEventListener('pointerup', (e) => this.handleTouchRelease(e));
+    layer.addEventListener('pointercancel', (e) => this.handleTouchRelease(e));
+    layer.addEventListener('lostpointercapture', (e) => this.handleTouchRelease(e));
+    layer.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  private handleTouchDown(e: PointerEvent): void {
+    const target = e.target instanceof HTMLElement ? e.target.closest<HTMLButtonElement>('[data-touch]') : null;
+    if (!target || target.disabled) return;
+    e.preventDefault();
+    const action = target.dataset.touch as TouchAction;
+    if (!action) return;
+    if (this.screen !== 'game' || this.overlay !== 'none' || this.completePending || this.settingsOpen) return;
+
+    this.audio.unlock();
+    this.audio.applySettings(this.settings);
+    if (this.touchPointers.has(e.pointerId)) this.releaseTouchPointer(e.pointerId);
+    try {
+      target.setPointerCapture(e.pointerId);
+    } catch {
+      /* pointer capture can fail for already-ended pointers */
+    }
+    this.touchPointers.set(e.pointerId, { action, btn: target });
+    target.classList.add('is-pressed');
+    this.syncTouchKeys();
+
+    switch (action) {
+      case 'jump':
+        this.jumpQueued = true;
+        break;
+      case 'fold':
+        this.foldQueued = true;
+        break;
+      case 'clear':
+        this.clearQueued = true;
+        break;
+      default:
+        break;
+    }
+  }
+
+  private handleTouchRelease(e: PointerEvent): void {
+    if (this.touchPointers.has(e.pointerId)) this.releaseTouchPointer(e.pointerId);
+  }
+
+  private releaseTouchPointer(pointerId: number): void {
+    const entry = this.touchPointers.get(pointerId);
+    if (!entry) return;
+    this.touchPointers.delete(pointerId);
+    let stillUsed = false;
+    for (const p of this.touchPointers.values()) {
+      if (p.btn === entry.btn) {
+        stillUsed = true;
+        break;
+      }
+    }
+    if (!stillUsed) entry.btn.classList.remove('is-pressed');
+    this.syncTouchKeys();
+  }
+
+  private releaseTouchPointers(): void {
+    this.touchPointers.clear();
+    this.touchKeys.left = this.touchKeys.right = this.touchKeys.jump = false;
+    for (const btn of Array.from(this.touchLayer.querySelectorAll<HTMLElement>('.touch-btn.is-pressed'))) {
+      btn.classList.remove('is-pressed');
+    }
+  }
+
+  private syncTouchKeys(): void {
+    let left = false;
+    let right = false;
+    let jump = false;
+    for (const p of this.touchPointers.values()) {
+      if (p.action === 'left') left = true;
+      else if (p.action === 'right') right = true;
+      else if (p.action === 'jump') jump = true;
+    }
+    this.touchKeys.left = left;
+    this.touchKeys.right = right;
+    this.touchKeys.jump = jump;
+  }
+
+  private syncTouchLayer(): void {
+    const active =
+      this.touchMode &&
+      this.screen === 'game' &&
+      !this.settingsOpen &&
+      this.overlay === 'none' &&
+      !this.completePending;
+    this.touchLayer.classList.toggle('hidden', !active);
+    document.documentElement.classList.toggle('is-playing', active);
+    if (!active) {
+      this.releaseTouchPointers();
+      this.touchKeys.left = this.touchKeys.right = this.touchKeys.jump = false;
+    }
   }
 
   private isInteractiveTarget(target: EventTarget | null): boolean {
@@ -612,6 +764,7 @@ export class App {
     this.audio.duck(1);
     this.audio.setMood('title');
     this.syncMuteUi();
+    this.syncTouchLayer();
     this.restoreFocusAfterModal();
   }
 
@@ -635,6 +788,7 @@ export class App {
     this.audio.duck(1);
     this.audio.setMood('title');
     this.syncMuteUi();
+    this.syncTouchLayer();
     this.restoreFocusAfterModal();
   }
 
@@ -677,7 +831,7 @@ export class App {
       el.className = `hint align-${def.align ?? 'center'}`;
       el.style.left = `${def.x}px`;
       el.style.top = `${def.y}px`;
-      el.innerHTML = `<span class="hint-pin" aria-hidden="true"></span><span class="hint-text">${T.hintMarkup(def.text)}</span>`;
+      el.innerHTML = `<span class="hint-pin" aria-hidden="true"></span><span class="hint-text">${T.hintMarkup(def.text, this.touchMode)}</span>`;
       this.hintLayer.appendChild(el);
       this.hints.push({ def, el, active: false, nudge: false });
     }
@@ -697,6 +851,7 @@ export class App {
     this.introEnd = now + (this.settings.reducedMotion ? 1100 : 1900);
     this.updateHud();
     this.updateHints();
+    this.syncTouchLayer();
   }
 
   private tryFinishIntro(): void {
@@ -712,6 +867,7 @@ export class App {
     this.scene?.setPaused(false);
     this.scene?.setRunning(true);
     this.updateHints();
+    this.syncTouchLayer();
   }
 
   private openPause(): void {
@@ -732,6 +888,7 @@ export class App {
     this.audio.duck(0.28);
     this.audio.playUi('move');
     this.updateHints();
+    this.syncTouchLayer();
     this.focusIn(this.pauseLayer, '[data-action="resume"]');
   }
 
@@ -743,6 +900,7 @@ export class App {
     this.scene?.setRunning(true);
     this.audio.duck(1);
     this.updateHints();
+    this.syncTouchLayer();
   }
 
   private resumeGame(): void {
@@ -799,6 +957,7 @@ export class App {
     this.audio.duck(0.72);
     if (this.lastOutcome.newBest) this.audio.playNewBest();
     this.updateHints();
+    this.syncTouchLayer();
     this.focusIn(this.completeLayer, '.btn-primary');
   }
 
@@ -822,6 +981,7 @@ export class App {
     this.finaleLayer.classList.remove('hidden');
     this.audio.duck(1);
     this.audio.setMood('finale');
+    this.syncTouchLayer();
     this.renderFinaleVerse();
   }
 
@@ -868,6 +1028,7 @@ export class App {
     this.settingsLayer.innerHTML = T.settingsTemplate(this.settings, true);
     this.settingsLayer.classList.remove('hidden');
     this.syncMuteUi();
+    this.syncTouchLayer();
     this.focusIn(this.settingsLayer, 'input[data-setting="music"]');
     if (this.screen === 'game') {
       this.scene?.setRunning(false);
@@ -881,6 +1042,7 @@ export class App {
     const back = this.settingsReturnFocus;
     this.closeSettingsInternal(duck);
     this.clearKeys();
+    this.syncTouchLayer();
     if (back && back.isConnected && back.getClientRects().length > 0) back.focus({ preventScroll: true });
     else this.restoreFocusAfterModal();
   }

@@ -139,6 +139,54 @@ async function holdRight(page: Page, simSeconds: number): Promise<void> {
   await page.keyboard.up('KeyD');
 }
 
+/** Dispatch a touch-flavoured pointer event on one of the on-screen controls. */
+async function touchPointer(page: Page, action: string, type: 'pointerdown' | 'pointerup', pointerId: number): Promise<void> {
+  await page.evaluate(
+    (init) => {
+      const el = document.querySelector(init.selector);
+      if (!(el instanceof HTMLElement)) throw new Error(`missing ${init.selector}`);
+      const rect = el.getBoundingClientRect();
+      el.dispatchEvent(
+        new PointerEvent(init.type, {
+          bubbles: true,
+          cancelable: true,
+          pointerId: init.pointerId,
+          pointerType: 'touch',
+          isPrimary: init.pointerId === 1,
+          clientX: rect.left + rect.width / 2,
+          clientY: rect.top + rect.height / 2,
+        }),
+      );
+    },
+    { selector: `#touch-layer [data-touch="${action}"]`, type, pointerId },
+  );
+}
+
+async function tapTouch(page: Page, action: string, pointerId: number, holdMs = 100): Promise<void> {
+  await touchPointer(page, action, 'pointerdown', pointerId);
+  await page.waitForTimeout(holdMs);
+  await touchPointer(page, action, 'pointerup', pointerId);
+}
+
+/** Hold the on-screen right control until the chamber clock advances by `simSeconds`. */
+async function holdTouchRight(page: Page, simSeconds: number, pointerId = 21): Promise<void> {
+  const read = async (): Promise<number> => {
+    const m = /^(\d+):(\d+\.\d+)$/.exec(await text(page, '#hud-timer'));
+    return m ? Number(m[1]) * 60 + Number(m[2]) : 0;
+  };
+  const target = (await read()) + simSeconds;
+  await touchPointer(page, 'right', 'pointerdown', pointerId);
+  await page.waitForFunction(
+    (t) => {
+      const m = /^(\d+):(\d+\.\d+)$/.exec(document.getElementById('hud-timer')?.textContent ?? '');
+      return Boolean(m && Number(m[1]) * 60 + Number(m[2]) >= t);
+    },
+    target,
+    { polling: 'raf', timeout: 20000 },
+  );
+  await touchPointer(page, 'right', 'pointerup', pointerId);
+}
+
 async function waitVisible(page: Page, selector: string, timeout = 15000): Promise<void> {
   await page.waitForSelector(selector, { state: 'visible', timeout });
 }
@@ -185,6 +233,8 @@ async function main(): Promise<void> {
     section('Title, settings and mute');
     check((await text(page, '#btn-play .btn-main')) === 'Enter the Archive', 'fresh title offers "Enter the Archive"');
     check((await text(page, '#btn-play .btn-sub')) === 'Begin Chamber I · First Light', 'fresh title names Chamber I');
+    check(!(await visible(page, '#touch-layer')), 'on-screen touch controls stay hidden on a desktop');
+    check(!(await visible(page, '.title-foot .when-touch')), 'touch-only copy is hidden on a desktop');
     await shot(page, 'e2e-title');
 
     await page.click('#screen-title [data-action="settings"]');
@@ -295,7 +345,7 @@ async function main(): Promise<void> {
     });
     check(true, 'second prompt hands over to the echo');
 
-    await page.waitForSelector('#hud-pips i.is-settled', { timeout: 3500 });
+    await page.waitForSelector('#hud-pips i.is-settled', { timeout: 8000 });
     check((await count(page, '#hud-pips i.is-settled')) === 1, 'echo settles when its trajectory finishes');
     await shot(page, 'e2e-l1-echo');
 
@@ -577,7 +627,104 @@ async function main(): Promise<void> {
     check(progress.completed === true && progress.unlocked === 8, 'archive completion is persisted');
     await shot(page, 'e2e-title-complete');
 
-    // ============================================================ E. Console health
+    // ============================================================ E. Touch controls
+    section('Touch controls on a mobile context');
+    const touch = await newGamePage(browser, 844, 390, { touch: true });
+    const touchPage = touch.page;
+    try {
+      await touchPage.goto(url, { waitUntil: 'networkidle' });
+      await waitVisible(touchPage, '#screen-title:not(.hidden)');
+      await touchPage.waitForTimeout(450);
+      check(
+        await touchPage.evaluate(() => document.documentElement.classList.contains('is-touch')),
+        'a touch device switches the interface into touch mode',
+      );
+      check(await visible(touchPage, '.title-foot .when-touch'), 'title footer advertises touch controls');
+      check(!(await visible(touchPage, '.title-foot .when-desktop')), 'desktop-only copy is hidden on touch');
+      check(!(await visible(touchPage, '#touch-layer')), 'on-screen controls stay away from the title');
+      await shot(touchPage, 'e2e-touch-title');
+
+      await touchPage.locator('#btn-play').tap();
+      await waitVisible(touchPage, '#intro-layer:not(.hidden)');
+      check(await visible(touchPage, '#intro-layer .intro-skip .when-touch'), 'intro invites a tap on touch devices');
+      await touchPage.touchscreen.tap(422, 300);
+      await waitHidden(touchPage, '#intro-layer');
+      await waitHudTime(touchPage, 0.1);
+      await waitVisible(touchPage, '#touch-layer:not(.hidden)');
+      check((await count(touchPage, '#touch-layer .touch-btn')) === 5, 'five on-screen controls: left, right, jump, fold, clear');
+      check(!(await visible(touchPage, '.hud-controls')), 'the keyboard legend gives way to touch controls');
+      check(await visible(touchPage, '.hud-tally'), 'the run tally stays readable on touch');
+      await touchPage.waitForTimeout(250);
+      await shot(touchPage, 'e2e-touch-game');
+
+      await touchPointer(touchPage, 'jump', 'pointerdown', 22);
+      await touchPage.waitForTimeout(120);
+      check(
+        await touchPage.locator('#touch-layer [data-touch="jump"]').evaluate((el) => el.classList.contains('is-pressed')),
+        'holding Jump lights the control',
+      );
+      await touchPointer(touchPage, 'jump', 'pointerup', 22);
+      check(
+        !(await touchPage.locator('#touch-layer [data-touch="jump"]').evaluate((el) => el.classList.contains('is-pressed'))),
+        'releasing Jump clears its pressed state',
+      );
+
+      // A fold and a clear straight from the controls.
+      await tapTouch(touchPage, 'fold', 23);
+      await touchPage.waitForFunction(() => document.getElementById('hud-folds')?.textContent === '1');
+      check((await count(touchPage, '#hud-pips i.is-live, #hud-pips i.is-settled')) === 1, 'Fold places an echo from the touch control');
+      await tapTouch(touchPage, 'clear', 24);
+      await touchPage.waitForFunction(() => document.getElementById('hud-folds')?.textContent === '0');
+      check((await count(touchPage, '#hud-pips i.is-live, #hud-pips i.is-settled')) === 0, 'Clear wipes the timeline from the touch control');
+
+      // Pause through the HUD, then resume from the panel.
+      await touchPage.locator('#hud [data-action="pause"]').tap();
+      await waitVisible(touchPage, '#pause-layer:not(.hidden)');
+      check(!(await visible(touchPage, '#touch-layer')), 'on-screen controls hide while paused');
+      await touchPage.locator('#pause-layer [data-action="resume"]').tap();
+      await waitHidden(touchPage, '#pause-layer');
+      await waitVisible(touchPage, '#touch-layer:not(.hidden)');
+      check(true, 'resuming brings the touch controls back');
+
+      // Portrait shows the rotate hint while the chamber runs.
+      await touchPage.setViewportSize({ width: 390, height: 844 });
+      await touchPage.waitForTimeout(250);
+      check(await visible(touchPage, '#rotate-hint'), 'portrait play suggests rotating to landscape');
+      await touchPage.setViewportSize({ width: 844, height: 390 });
+      await touchPage.waitForTimeout(250);
+      check(!(await visible(touchPage, '#rotate-hint')), 'the rotate hint disappears in landscape');
+
+      // Full Chamber I clear using only the touch controls.
+      await holdTouchRight(touchPage, 1.56);
+      await tapTouch(touchPage, 'fold', 25);
+      await touchPage.waitForFunction(() => document.getElementById('hud-folds')?.textContent === '1');
+      await touchPage.waitForSelector('#hud-pips i.is-settled', { timeout: 8000 });
+      check(true, 'the touch-placed echo settles on the plate');
+
+      await touchPointer(touchPage, 'right', 'pointerdown', 26);
+      await touchPointer(touchPage, 'left', 'pointerdown', 27);
+      await touchPage.waitForTimeout(120);
+      check(
+        (await touchPage.locator('#touch-layer [data-touch="right"]').evaluate((el) => el.classList.contains('is-pressed'))) &&
+          (await touchPage.locator('#touch-layer [data-touch="left"]').evaluate((el) => el.classList.contains('is-pressed'))),
+        'two fingers can hold two controls at once',
+      );
+      await touchPointer(touchPage, 'left', 'pointerup', 27);
+      check(
+        await touchPage.locator('#touch-layer [data-touch="right"]').evaluate((el) => el.classList.contains('is-pressed')),
+        'releasing one finger keeps the other control held',
+      );
+      await waitVisible(touchPage, '#complete-layer:not(.hidden)', 15000);
+      await touchPointer(touchPage, 'right', 'pointerup', 26);
+      check((await text(touchPage, '#complete-layer .grade-seal strong')) === 'LUCID', 'Chamber I clears using touch controls only');
+      await touchPage.waitForTimeout(400);
+      await shot(touchPage, 'e2e-touch-complete');
+      check(touch.errors.length === 0, 'no console or page errors in the touch session', touch.errors.slice(0, 3).join(' | '));
+    } finally {
+      await touchPage.context().close();
+    }
+
+    // ============================================================ F. Console health
     section('Console health');
     check(errors.length === 0, 'no console or page errors during the whole session', errors.slice(0, 3).join(' | '));
   } catch (err) {

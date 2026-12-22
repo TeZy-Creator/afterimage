@@ -115,6 +115,12 @@ export class GameScene extends Phaser.Scene {
   private bgImage!: Phaser.GameObjects.Image;
   private ambientA!: Phaser.GameObjects.Image;
   private ambientB!: Phaser.GameObjects.Image;
+  private keyFlare!: Phaser.GameObjects.Image;
+  private exitFlare!: Phaser.GameObjects.Image;
+  private exitStar!: Phaser.GameObjects.Image;
+  private shaftImgs: Phaser.GameObjects.Image[] = [];
+  private mistImgs: Phaser.GameObjects.Image[] = [];
+  private glintImgs: Phaser.GameObjects.Image[] = [];
   private grain!: Phaser.GameObjects.TileSprite;
   private flash!: Phaser.GameObjects.Rectangle;
   private gBack!: Phaser.GameObjects.Graphics;
@@ -171,7 +177,28 @@ export class GameScene extends Phaser.Scene {
     buildFxTextures(this);
     buildBackgrounds(this);
 
-    this.bgImage = this.add.image(VIEW_W / 2, VIEW_H / 2, BACKGROUND_KEYS.archive).setDepth(0);
+    this.bgImage = this.add
+      .image(VIEW_W / 2, VIEW_H / 2, BACKGROUND_KEYS.archive)
+      .setDepth(0)
+      .setScale(1.045);
+    for (let i = 0; i < 3; i++) {
+      this.mistImgs.push(
+        this.add
+          .image(0, 0, TEX.beam)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(0.5)
+          .setVisible(false),
+      );
+    }
+    for (let i = 0; i < 4; i++) {
+      this.shaftImgs.push(
+        this.add
+          .image(0, 0, TEX.shaft)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(0.75)
+          .setVisible(false),
+      );
+    }
     this.ambientA = this.add
       .image(860, 250, TEX.glow)
       .setBlendMode(Phaser.BlendModes.ADD)
@@ -182,6 +209,31 @@ export class GameScene extends Phaser.Scene {
       .setBlendMode(Phaser.BlendModes.ADD)
       .setDepth(1)
       .setDisplaySize(700, 560);
+    this.keyFlare = this.add
+      .image(860, 250, TEX.flare)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(1.2)
+      .setTint(0xa8ece6)
+      .setAlpha(0.2);
+    for (let i = 0; i < 6; i++) {
+      this.glintImgs.push(
+        this.add
+          .image(0, 0, TEX.star)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(1.35)
+          .setVisible(false),
+      );
+    }
+    this.exitFlare = this.add
+      .image(0, 0, TEX.flare)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(10)
+      .setVisible(false);
+    this.exitStar = this.add
+      .image(0, 0, TEX.star)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(10)
+      .setVisible(false);
 
     this.gBack = this.add.graphics().setDepth(2);
     this.gWorld = this.add.graphics().setDepth(4);
@@ -221,7 +273,7 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
-    for (let i = 0; i < 34; i++) {
+    for (let i = 0; i < 46; i++) {
       const img = this.add
         .image(0, 0, TEX.spark)
         .setBlendMode(Phaser.BlendModes.ADD)
@@ -234,8 +286,8 @@ export class GameScene extends Phaser.Scene {
         vx: randRange(-8, 8),
         vy: randRange(-14, -3),
         phase: Math.random() * Math.PI * 2,
-        size: randRange(4, 13),
-        alpha: randRange(0.08, 0.3),
+        size: randRange(3, 15),
+        alpha: randRange(0.07, 0.3),
         img,
       });
     }
@@ -353,6 +405,7 @@ export class GameScene extends Phaser.Scene {
       this.updateParticles(rawDt);
       this.updateRipples(rawDt);
       this.advanceAttract(rawDt);
+      this.updateAtmosphere();
       this.renderAttract();
       this.scrollGrain(rawDt);
       this.updateAmbientPulse();
@@ -367,6 +420,7 @@ export class GameScene extends Phaser.Scene {
       this.updateMotes(rawDt, false);
       this.updateParticles(rawDt);
       this.updateRipples(rawDt);
+      this.updateAtmosphere();
 
       if (this.running && !this.isComplete(sim)) {
         this.acc += Math.min(0.1, deltaMs / 1000);
@@ -395,12 +449,68 @@ export class GameScene extends Phaser.Scene {
 
   private applyTheme(theme: ThemeId): void {
     this.theme = themeStyle(theme);
-    if (this.bgImage) {
-      this.bgImage.setTexture(BACKGROUND_KEYS[theme]);
-      this.ambientA.setTint(this.theme.bloom).setPosition(theme === 'aperture' ? 900 : 870, theme === 'aperture' ? 210 : 250);
-      this.ambientB.setTint(theme === 'foundry' ? 0xd07038 : this.theme.accentHex);
-      if (this.motes.length) {
-        for (const m of this.motes) m.img.setTint(this.theme.mote);
+    if (!this.bgImage) return;
+    const style = this.theme;
+    this.bgImage.setTexture(BACKGROUND_KEYS[theme]).setPosition(VIEW_W / 2, VIEW_H / 2);
+    this.ambientA
+      .setTint(style.bloom)
+      .setPosition(theme === 'aperture' ? 900 : 870, theme === 'aperture' ? 210 : 250);
+    this.ambientB
+      .setTint(theme === 'foundry' ? 0xd07038 : style.accentHex)
+      .setPosition(theme === 'foundry' ? 900 : theme === 'aperture' ? 320 : 250, theme === 'foundry' ? 600 : 560);
+
+    style.shafts.forEach((spec, i) => {
+      const img = this.shaftImgs[i];
+      if (!img) return;
+      img
+        .setPosition(spec.x, spec.y)
+        .setDisplaySize(spec.w, spec.h)
+        .setRotation(spec.rot)
+        .setTint(spec.color ?? style.ray)
+        .setAlpha(spec.alpha)
+        .setDepth(0.75)
+        .setVisible(true);
+    });
+    style.mists.forEach((spec, i) => {
+      const img = this.mistImgs[i];
+      if (!img) return;
+      img
+        .setPosition(spec.x, spec.y)
+        .setDisplaySize(spec.w, spec.h)
+        .setTint(spec.color)
+        .setAlpha(spec.alpha)
+        .setDepth(spec.front ? 5.4 : 0.5)
+        .setVisible(true);
+    });
+    style.glints.forEach((spec, i) => {
+      const img = this.glintImgs[i];
+      if (!img) return;
+      img
+        .setPosition(spec.x, spec.y)
+        .setTint(spec.color)
+        .setDisplaySize(spec.size, spec.size)
+        .setAlpha(0.4)
+        .setVisible(true);
+    });
+    // Themes with fewer layers than the previous one must not leave stragglers behind.
+    this.shaftImgs.forEach((img, i) => {
+      if (i >= style.shafts.length) img.setVisible(false);
+    });
+    this.mistImgs.forEach((img, i) => {
+      if (i >= style.mists.length) img.setVisible(false);
+    });
+    this.glintImgs.forEach((img, i) => {
+      if (i >= style.glints.length) img.setVisible(false);
+    });
+    this.keyFlare
+      .setPosition(style.keyFlare.x, style.keyFlare.y)
+      .setDisplaySize(style.keyFlare.size, style.keyFlare.size * 0.36)
+      .setTint(style.keyFlare.color)
+      .setAlpha(0.22);
+    if (this.motes.length) {
+      for (let i = 0; i < this.motes.length; i++) {
+        const warm = i % 6 === 0;
+        this.motes[i].img.setTint(warm ? style.ambient[1] ?? style.mote : style.mote);
       }
     }
   }
@@ -410,6 +520,74 @@ export class GameScene extends Phaser.Scene {
     const moving = this.settings.reducedMotion ? 0.5 : Math.sin(this.clock * 0.36);
     this.ambientA.setAlpha(0.16 + 0.045 * moving);
     this.ambientB.setAlpha(0.09 + 0.03 * Math.cos(this.clock * 0.28));
+  }
+
+  private updateAtmosphere(): void {
+    const t = this.clock;
+    const reduced = this.settings.reducedMotion;
+    const style = this.theme;
+    if (!this.bgImage) return;
+
+    // Slow camera-breathing parallax on the painted backdrop.
+    const drift = reduced ? 0.15 : 1;
+    this.bgImage.setPosition(
+      VIEW_W / 2 + Math.sin(t * 0.11) * 7.5 * drift,
+      VIEW_H / 2 + Math.cos(t * 0.09) * 4.5 * drift,
+    );
+
+    style.shafts.forEach((spec, i) => {
+      const img = this.shaftImgs[i];
+      if (!img) return;
+      const speed = spec.speed ?? 0.24;
+      const phase = spec.phase ?? i * 1.3;
+      const swing = reduced ? 0 : Math.sin(t * 0.13 + phase) * 0.012;
+      const breathe = reduced ? 0.86 : 0.84 + 0.16 * Math.sin(t * speed * 2.1 + phase);
+      img.setRotation(spec.rot + swing).setAlpha(spec.alpha * (0.86 + 0.24 * breathe));
+    });
+
+    style.mists.forEach((spec, i) => {
+      const img = this.mistImgs[i];
+      if (!img) return;
+      const sway = reduced ? 0 : Math.sin(t * 0.16 + spec.phase) * 34;
+      const bob = reduced ? 0 : Math.sin(t * 0.23 + spec.phase * 1.7) * 5;
+      const pulse = reduced ? 0.9 : 0.86 + 0.14 * Math.sin(t * 0.3 + spec.phase * 2.1);
+      img.setPosition(spec.x + sway, spec.y + bob).setAlpha(spec.alpha * pulse);
+    });
+
+    style.glints.forEach((spec, i) => {
+      const img = this.glintImgs[i];
+      if (!img) return;
+      const tw = reduced ? 0.6 : 0.5 + 0.5 * Math.sin(t * spec.speed * 1.9 + spec.phase);
+      const glow = tw * tw;
+      const size = spec.size * (0.72 + 0.55 * glow);
+      img.setDisplaySize(size, size).setAlpha(0.18 + 0.62 * glow);
+      if (!reduced) img.setRotation(Math.sin(t * 0.35 + spec.phase) * 0.22);
+    });
+
+    const flare = reduced ? 0.8 : 0.78 + 0.22 * Math.sin(t * 0.5);
+    this.keyFlare.setAlpha(0.16 + 0.13 * flare).setScale(
+      (style.keyFlare.size * (0.96 + 0.05 * flare)) / 256,
+      (style.keyFlare.size * 0.36 * (0.96 + 0.05 * flare)) / 64,
+    );
+  }
+
+  private placeExitFlare(x: number, y: number, boost: number): void {
+    const t = this.clock;
+    const reduced = this.settings.reducedMotion;
+    const pulse = reduced ? 0.75 : 0.72 + 0.28 * Math.sin(t * 2.1);
+    this.exitFlare
+      .setPosition(x, y)
+      .setDisplaySize(210 + boost * 170, 40 + boost * 32)
+      .setTint(0xffd9a0)
+      .setAlpha((0.26 + boost * 0.34) * (0.85 + 0.15 * pulse))
+      .setVisible(true);
+    this.exitStar
+      .setPosition(x, y - 2)
+      .setDisplaySize(54 + boost * 46, 54 + boost * 46)
+      .setTint(0xfff3dc)
+      .setAlpha(0.38 + boost * 0.36 + 0.1 * pulse)
+      .setRotation(reduced ? 0 : Math.sin(t * 0.32) * 0.16)
+      .setVisible(true);
   }
 
   private scrollGrain(dt: number): void {
@@ -816,6 +994,7 @@ export class GameScene extends Phaser.Scene {
     this.gWorld.clear();
     this.gActors.clear();
     this.gFront.clear();
+    this.placeExitFlare(ATTRACT_EXIT.x, FLOOR_Y - 40, exitBoost);
 
     const plateW = ATTRACT_PLATE.w;
     const plate = {
@@ -903,6 +1082,7 @@ export class GameScene extends Phaser.Scene {
     this.gWorld.clear();
     this.gActors.clear();
     this.gFront.clear();
+    this.placeExitFlare(level.exit.x, level.exit.y - 40, boost);
 
     // Printed tracks under moving platforms.
     for (const plat of sim.platforms) {
